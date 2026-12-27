@@ -24,6 +24,7 @@ async function fixture(t) {
       result({error:{code:100,message:'User consent is required to access user profile.'}},400) :
       result({is_user_follow_business:follows});
     if (url.pathname.endsWith('/messages')) return result({recipient_id:igsid,message_id:'sent-' + calls.length});
+    if (url.pathname.endsWith('/replies')) return result({id:'17890000000000123'});
     throw Error('unexpected request');
   },{contact:'demo_support',noticeDate:'2026-01-01'});
   const listen = async s => {
@@ -62,6 +63,27 @@ test('admin and webhook ports are isolated and the challenge requires the right 
   const {token} = await api('verify-token');
   assert.equal(await (await fetch(verify+token)).text(),'343');
   assert.ok((await api('status')).verifiedAt);
+});
+
+test('signed comment → successful DM → one public Graph reply through the comment edge',async t=>{
+  const {account,igsid,media,api,post,calls}=await fixture(t);
+  await api('connect',{token:'test-token',secret:'mysecret'});
+  await api('subscribe');
+  await api('save',{title:'안내',media,type:'reel',enabled:true,word:'확인',keywords:[],
+    prompt:'팔로우',final:'비공개 자료',publicReplyEnabled:true,publicReplies:['💌 DM 확인!']});
+  const comment={object:'instagram',entry:[{id:account,time:Math.floor(Date.now()/1000),changes:[
+    {field:'comments',value:{from:{id:igsid},media:{id:media},text:'❤️',id:'17898765432101234'}}
+  ]}]};
+  assert.equal((await post(comment,'invalid')).status,403);
+  assert.equal((await post(comment)).status,200);
+  await post(comment);
+  for(let i=0;i<50 && (await api('history')).length<2;i++) await wait(10);
+  assert.deepEqual((await api('history')).map(h=>h.action),['public_sent','prompt']);
+  const posts=calls.filter(c=>c.opts.method==='POST'&&!c.url.pathname.endsWith('/subscribed_apps'));
+  assert.deepEqual(posts.map(c=>c.url.pathname),['/v27.0/'+account+'/messages','/v27.0/17898765432101234/replies']);
+  assert.deepEqual(JSON.parse(posts[1].opts.body),{message:'💌 DM 확인!'});
+  assert.equal(posts[1].url.search,'');
+  assert.equal((await api('status')).waiting,1);
 });
 
 test('signed HTTP webhook → Graph contract → consent fallback → fresh profile recheck → protected DM',async t=>{

@@ -122,6 +122,12 @@ export class Instagram {
     }
   }
 
+  async replyToComment(commentId, message) {
+    check(numeric(commentId), '댓글 ID를 확인하세요.');
+    const data = await this.call(commentId + '/replies', {}, { message });
+    if (!numeric(String(data?.id))) throw new GraphError(200, 0, true);
+  }
+
   async send(recipient, text) {
     const data = await this.call(this.account + '/messages', {}, { recipient, message: { text } });
     if (!data?.message_id) throw new GraphError(200, 0, true);

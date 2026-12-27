@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Engine } from '../src/engine.js';
-import { parseJSON, events, day } from '../src/rules.js';
+import { parseJSON, events, day, deleteRequest } from '../src/rules.js';
 import { GraphError } from '../src/instagram.js';
 
 const config = { account:'1234', subscribed:true };
@@ -11,6 +11,8 @@ function fixture(t) {
   const out = [];
   const graph = {
     value:true,
+    posted:[],
+    async replyToComment(id,text) { this.posted.push({id,text}); },
     async follows() { return this.value; },
     async send(recipient,text) {
       out.push({ recipient, text });
@@ -41,6 +43,93 @@ test('verified follower receives one private reply, even on concurrent duplicate
   advance(day + 5000);
   await run(comment('33'));
   assert.equal(out.length,2);
+});
+
+test('public replies are opt-in per media, validated, and never expose private text',async t=>{
+  const {engine,graph,run,comment,out,saved}=fixture(t);
+  assert.equal(saved.publicReplyEnabled,false);
+  const on={...rule,type:'reel',media:'66',keywords:['자료'],publicReplyEnabled:true};
+  for (const lines of [[],['   '],['one\ntwo'],['a'.repeat(201)],Array(11).fill('x'),'hi',[{}]]) {
+    assert.throws(()=>engine.save({...on,publicReplies:lines}),/대댓글/);
+  }
+  const r=engine.save({...on,publicReplies:[' A ','B','A']});
+  assert.deepEqual(r.publicReplies,['A','B']);
+  const id='17895678901234567';
+  await run(comment(),comment('15','66','인사'),comment(id,'66','자료'));
+  await run(comment(id,'66','자료'),comment('16','66','자료'));
+  assert.equal(out.length,2);
+  assert.equal(graph.posted.length,1);
+  assert.equal(graph.posted[0].id,id);
+  assert.ok(r.publicReplies.includes(graph.posted[0].text));
+  assert.deepEqual(engine.history().map(h=>h.action),['public_sent','final','final']);
+});
+
+test('initial prompt gets one public reply after DM success, never again on reminders or unlock',async t=>{
+  const {engine,graph,run,comment,reply,saved,out}=fixture(t);
+  engine.save({...saved,publicReplyEnabled:true,publicReplies:['안내 완료']});
+  graph.value=false;
+  graph.replyToComment=async(id,text)=>{
+    assert.equal(out.length,1);
+    assert.equal(engine.history()[0].action,'prompt');
+    graph.posted.push({id,text});
+  };
+  await Promise.all([run(comment()),run(comment()),run(comment('12'))]);
+  await run(reply());
+  graph.value=true;
+  await run(reply('yes'));
+  assert.deepEqual(graph.posted,[{id:'11',text:'안내 완료'}]);
+  assert.deepEqual(engine.history().map(h=>h.action),['final','reminder','public_sent','prompt']);
+});
+
+test('no public post after failed/uncertain DM, erasure, or opt-out during send',async t=>{
+  const {engine,graph,run,comment,reply,saved}=fixture(t);
+  const active=engine.save({...saved,publicReplyEnabled:true});
+  graph.send=async()=>{throw new GraphError(400,10,false)};
+  await run(comment());
+  graph.send=async()=>{throw new GraphError(0,0,true)};
+  await run(comment('12','55','hi','8'));
+  graph.send=async()=>{engine.enqueue(reply('erase',deleteRequest));return {id:'sent'}};
+  await run(comment('13'));
+  graph.send=async()=>{engine.save({...active,publicReplyEnabled:false});return {id:'sent'}};
+  await run(comment('14','55','hi','7'));
+  assert.deepEqual(graph.posted,[]);
+  // Erasing the in-flight request must not recreate it in the history.
+  assert.deepEqual(engine.history().map(h=>h.action),['final','uncertain','error']);
+});
+
+test('public post failures and interrupted public sends preserve DM results and pending replies',async t=>{
+  const {engine,graph,run,comment,reply,saved,out}=fixture(t);
+  engine.save({...saved,publicReplyEnabled:true});
+  graph.value=null;
+  let posts=0;
+  graph.replyToComment=async()=>{posts++;throw new GraphError(403,10,false)};
+  await run(comment());
+  assert.equal(engine.history()[0].action,'public_error');
+  graph.replyToComment=async()=>{posts++;throw new GraphError(0,0,true)};
+  await run(comment('12','55','hi','8'));
+  assert.equal(engine.history()[0].action,'public_uncertain');
+  engine.run("UPDATE jobs SET state='sending' WHERE key='p:11'");
+  engine.recover();
+  assert.equal(engine.history()[0].action,'public_uncertain');
+  assert.equal(engine.get('SELECT count(*) AS n FROM pending').n,2);
+  graph.value=true;
+  await run(comment(),reply(),reply('m2','확인','8'));
+  assert.equal(out.length,4);
+  assert.equal(posts,2);
+  assert.equal(engine.get('SELECT count(*) AS n FROM pending').n,0);
+});
+
+test('no retroactive posts, own comment loops or nested public replies',async t=>{
+  const {engine,graph,run,comment,saved,out}=fixture(t);
+  engine.enqueue(comment());
+  engine.save({...saved,publicReplyEnabled:true});
+  engine.config={...config,username:'owner'};
+  const own=comment('12','55','hi','7'), nested=comment('13','55','hi','8');
+  own.entry[0].changes[0].value.from.username='Owner';
+  nested.entry[0].changes[0].value.parent_id='11';
+  await run(own,nested,comment('14','55','hi',config.account));
+  assert.equal(out.length,2);
+  assert.deepEqual(graph.posted,[]);
 });
 
 test('consent is unknown, only a matching answer from the right account rechecks and unlocks',async t=>{

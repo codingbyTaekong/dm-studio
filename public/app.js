@@ -1,4 +1,4 @@
-import { decide, validateRule } from './rules.js';
+import { decide, defaultPublicReplies, validateRule } from './rules.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -9,6 +9,7 @@ function node(tag, cls = '', text = '') {
   return el;
 }
 const paths = {
+  reply:'M10 5 3 12l7 7v-4c5 0 8 1 11 5 0-8-4-11-11-11Z',
   layers:'M12 3 2 8l10 5 10-5L12 3ZM2 12l10 5 10-5M2 16l10 5 10-5',
   clock:'M3 11a9 9 0 1 1 2 7M3 4v7h6M12 7v5l3 2',
   settings:'M10 2h4l.7 2.4 2 .9 2.3-1.1 2.6 4-1.9 1.9v3.8l1.9 1.9-2.6 4-2.3-1.1-2 .9L14 22h-4l-.7-2.4-2-.9L5 19.8l-2.6-4 1.9-1.9v-3.8L2.4 8.2l2.6-4 2.3 1.1 2-.9L10 2ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z',
@@ -143,6 +144,8 @@ async function refresh() { renderState(await api('status')); }
 function readRule() {
   return {
     ...current, title: $('name').value.trim(), enabled: $('enabled').checked,
+    publicReplyEnabled: $('publicReplyEnabled').checked,
+    publicReplies: [...new Set($('publicReplies').value.split('\n').map(line => line.trim()).filter(Boolean))],
     keywords: $('keywordBlock').hidden ? [] : $('keywords').value.split(',').map(k => k.trim()).filter(Boolean),
     prompt: $('prompt').value.trim(), word: $('word').value.trim(), final: $('final').value.trim()
   };
@@ -204,11 +207,15 @@ function showMedia() {
   $('draft').textContent = current.sample ? '예시' : current.enabled ? '발송 중' : current.id ? '꺼짐' : '신규';
   $('draft').classList.toggle('active',!!current.enabled);
 }
+let publicIndex = 0;
 function loadRule(rule) {
   current = { ...rule };
   dirty = false;
   $('name').value = rule.title;
   $('enabled').checked = !!rule.enabled;
+  $('publicReplyEnabled').checked = !!rule.publicReplyEnabled;
+  $('publicReplies').value = (rule.publicReplies ?? defaultPublicReplies).join('\n');
+  publicIndex = 0;
   $('keywords').value = rule.keywords.join(', ');
   $('keywordBlock').hidden = !rule.keywords.length;
   document.querySelector('[name=criteria][value=' + (rule.keywords.length ? 'keywords' : 'all') + ']').checked = true;
@@ -217,8 +224,21 @@ function loadRule(rule) {
   showMedia();
   preview();
 }
+function publicPreview(r) {
+  $('publicFields').hidden = !r.publicReplyEnabled;
+  const lines = r.publicReplies;
+  const invalid = lines.length > 10 || !lines.length || lines.some(line => line.length > 200);
+  $('publicCount').textContent = lines.length + ' / 10개';
+  $('publicCount').classList.toggle('danger',invalid);
+  $('publicReplies').setAttribute('aria-invalid',String(r.publicReplyEnabled && invalid));
+  $('nextPublic').hidden = lines.length < 2;
+  $('publicPreview').textContent = lines.length ? lines[publicIndex % lines.length] : '문구를 한 개 이상 입력하세요.';
+}
+$('nextPublic').onclick = () => { publicIndex++; publicPreview(readRule()); };
+$('publicReplies').oninput = () => { publicIndex = 0; };
 function preview(replies = []) {
   const r = readRule();
+  publicPreview(r);
   r.word ||= '확인';
   r.prompt ||= '팔로우 확인 메시지';
   r.final ||= '최종 DM을 입력하면 여기에 표시됩니다.';
@@ -298,7 +318,7 @@ $('library').onclick = handle(async () => {
   await refresh();
   const body = openDialog('내 자동화');
   if (!state.rules.length) body.append(node('p','empty','저장된 자동화가 없습니다. 예시를 수정하거나 새 자동화를 만들어 보세요.'));
-  for (const r of state.rules) body.append(item(r, [typeName(r), r.media || '게시물 미선택',r.enabled ? '발송 중' : '꺼짐'].join(' · '), () => {
+  for (const r of state.rules) body.append(item(r, [typeName(r), r.media || '게시물 미선택',r.enabled ? '발송 중' : '꺼짐', r.publicReplyEnabled ? '공개 대댓글' : ''].filter(Boolean).join(' · '), () => {
     if (!canLeave()) return;
     $('dialog').close();
     loadRule(r);
@@ -312,7 +332,10 @@ function selectMedia(m) {
   if (m.thumbnail !== undefined) rememberPicture(m.media,m.thumbnail);
   if (!$('name').value.trim() || old.sample || $('name').value === old.caption) $('name').value = m.title;
   current = { ...old, media:m.media, type:m.type, sample:false, caption:m.title };
-  if (old.media !== m.media) $('enabled').checked = false;
+  if (old.media !== m.media) {
+    $('enabled').checked = false;
+    if (old.media) $('publicReplyEnabled').checked = false;
+  }
   if (old.sample && $('final').value === sample.final) $('final').value = '';
   if (old.sample && $('prompt').value === sample.prompt) $('prompt').value = blank.prompt;
   dirty = true;
@@ -477,7 +500,8 @@ $('save').onclick = handle(async () => {
   if (rule.enabled) {
     if (!rule.media) throw Error('실제 발송을 시작하려면 게시물부터 선택하세요.');
     if (!state.subscribed) throw Error('연결 설정에서 계정 연결과 웹훅 구독을 마쳐 주세요.');
-    if (!confirm('이 게시물의 조건에 맞는 댓글에 실제 DM을 자동 발송합니다. 메시지와 링크를 확인하셨나요?')) return;
+    const notice = rule.publicReplyEnabled ? ' 첫 DM을 보낸 뒤 공개 대댓글도 한 번 게시합니다.' : '';
+    if (!confirm('이 게시물의 조건에 맞는 댓글에 실제 DM을 자동 발송합니다.' + notice + ' 메시지와 링크를 확인하셨나요?')) return;
   } else if (current.enabled && !confirm('자동 발송을 중지하면 대기 중인 답장도 취소됩니다. 저장할까요?')) return;
   const saved = await api('save',rule);
   loadRule(saved);
@@ -555,7 +579,8 @@ $('copyToken').onclick = handle(async () => {
   await navigator.clipboard.write([new ClipboardItem({'text/plain':promise})]);
   toast('인증 토큰을 복사했습니다. Meta에 붙여넣으세요.');
 });
-const actions = {final:'최종 DM',prompt:'팔로우 안내',reminder:'재안내',waiting:'답장 대기',error:'오류',uncertain:'확인 필요',unavailable:'조회 불가'};
+const actions = {final:'최종 DM',prompt:'팔로우 안내',reminder:'재안내',waiting:'답장 대기',error:'오류',uncertain:'확인 필요',unavailable:'조회 불가',
+  public_sent:'대댓글 게시',public_error:'대댓글 실패',public_uncertain:'대댓글 확인 필요'};
 async function history() {
   const records = await api('history');
   const container = $('records');
@@ -565,7 +590,7 @@ async function history() {
     const row = node('div','record');
     const name = node('div','',r.title);
     name.append(node('small','',r.detail));
-    row.append(name,node('span',['error','uncertain','unavailable'].includes(r.action)?'danger':'link',actions[r.action]),node('time','',dateTime(r.at)));
+    row.append(name,node('span',['error','uncertain','unavailable','public_error','public_uncertain'].includes(r.action)?'danger':'link',actions[r.action]),node('time','',dateTime(r.at)));
     container.append(row);
   }
 }

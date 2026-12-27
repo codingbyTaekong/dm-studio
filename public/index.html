@@ -78,6 +78,24 @@
             <div class="boxfoot"><span class="counter" id="finalCount"></span></div>
           </div>
         </section>
+        <section class="step"><div class="stepIcon"><i data-icon="reply"></i></div>
+          <div class="row publicHeading">
+            <h2 id="publicLabel">공개 대댓글</h2>
+            <label class="onoff"><input id="publicReplyEnabled" type="checkbox" role="switch" aria-labelledby="publicLabel" aria-controls="publicFields"><span></span></label>
+          </div>
+          <p>첫 DM을 보낸 뒤 원댓글에 한 번만 답합니다. 누구나 볼 수 있어요.</p>
+          <div id="publicFields" hidden>
+            <div class="box">
+              <textarea rows="3" id="publicReplies" aria-label="공개 대댓글 문구" aria-describedby="publicHelp" placeholder="문구를 한 줄에 하나씩 입력하세요."></textarea>
+              <div class="boxfoot"><span>문구당 200자</span><span class="counter" id="publicCount"></span></div>
+            </div>
+            <p id="publicHelp">한 줄에 한 문구씩 적어 주세요. 매번 하나를 무작위로 골라 게시합니다.</p>
+            <div class="publicExample">
+              <div class="row"><strong>대댓글 미리보기</strong><button type="button" class="quiet" id="nextPublic">다음 문구<i data-icon="right"></i></button></div>
+              <div class="row"><span class="avatar" aria-hidden="true"></span><span id="publicPreview" aria-live="polite"></span></div>
+            </div>
+          </div>
+        </section>
       </div>
       <div class="sheetBottom" hidden><button id="remove" class="danger quiet"><i data-icon="trash"></i>자동화 삭제</button><span class="meta">이 게시물의 대기 중인 발송도 취소됩니다.</span></div>
     </section>

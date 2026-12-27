@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { day, check, validateRule, decide, normalize, matches, numeric, events, deleteRequest } from './rules.js';
 import { GraphError } from './instagram.js';
 
@@ -50,7 +50,11 @@ export class Engine {
 
   recover() {
     for (const job of this.all("SELECT * FROM jobs WHERE state='sending'")) {
-      this.finish(job, 'uncertain', '발송 중 서버가 종료됐습니다. Instagram에서 발송 여부를 확인하세요.');
+      if (job.kind === 'public') {
+        this.finish(job, 'public_uncertain', '게시 중 서버가 종료됐습니다. Instagram에서 대댓글을 확인하세요.');
+      } else {
+        this.finish(job, 'uncertain', '발송 중 서버가 종료됐습니다. Instagram에서 발송 여부를 확인하세요.');
+      }
     }
     this.cleanup();
   }
@@ -104,7 +108,7 @@ export class Engine {
 
   enqueue(payload) {
     return this.transaction(() => {
-      const batch = events(payload, this.config.account, this.now());
+      const batch = events(payload, this.config.account, this.now(), this.config.username);
       // Only a signed, inbound DM for the connected account can trigger erasure.
       // Resolve the subject from the sender, never from an ID typed into a message.
       const erased = new Set();
@@ -131,9 +135,11 @@ export class Engine {
           rule = this.rule(relevant[0].rule);
           if (!rule?.enabled) continue;
         }
+        // Never make earlier queued comments or replies public retroactively.
+        const kind = e.kind === 'comment' && !e.nested && rule.publicReplyEnabled ? 'comment_public' : e.kind;
         // No profile names, raw comments or DM bodies are retained.
         this.run(`INSERT OR IGNORE INTO jobs(key,uid,rule,kind,at,state) VALUES(?,?,?,?,?,'queued')`,
-          e.key, e.user, rule.id, e.kind, e.at);
+          e.key, e.user, rule.id, kind, e.at);
       }
       return new Set(batch.map(e => e.kind));
     });
@@ -204,7 +210,7 @@ export class Engine {
       return this.finish(job, e.transient ? 'uncertain' : 'error',
         (e instanceof GraphError ? e.message : '발송 실패') + (e.transient ? ' Instagram에서 발송 여부를 확인하세요.' : ''));
     }
-    this.transaction(() => {
+    const publicJob = this.transaction(() => {
       // The sender may have requested erasure while the HTTP request was in flight.
       if (!this.get("SELECT 1 FROM jobs WHERE key=? AND state='sending'", job.key)) return;
       const current = this.rule(id);
@@ -218,7 +224,25 @@ export class Engine {
       }
       this.finish(job, decision.kind, follows === true ? '팔로우 확인 완료' :
         follows === false ? '미팔로워 · 답장 대기 중' : '조회 동의 필요 · 답장 대기 중');
+      // Commit the DM result and a separate, single-use public intent together.
+      // A failed public POST must never undo a DM or clear a pending answer.
+      if (job.kind !== 'comment_public' || !rule.publicReplyEnabled ||
+          !rule.publicReplies?.length || JSON.stringify(current) !== JSON.stringify(rule)) return;
+      const key = 'p:' + job.key.slice(2);
+      const inserted = this.run(`INSERT OR IGNORE INTO jobs(key,uid,rule,kind,at,state)
+        SELECT ?,uid,rule,'public',at,'sending' FROM jobs WHERE key=?`, key, job.key);
+      if (inserted.changes) return { key, rule:id };
     });
+    if (!publicJob) return;
+    const message = rule.publicReplies[randomInt(rule.publicReplies.length)];
+    try {
+      await this.graph.replyToComment(job.key.slice(2), message);
+    } catch (e) {
+      const uncertain = !(e instanceof GraphError) || e.transient;
+      return this.finish(publicJob, uncertain ? 'public_uncertain' : 'public_error',
+        uncertain ? 'DM 발송 완료 · Instagram에서 대댓글 게시 여부를 확인하세요.' : 'DM 발송 완료 · ' + e.message);
+    }
+    this.finish(publicJob, 'public_sent', '첫 DM 발송 후 원댓글에 답했습니다.');
   }
 
   async drain() {

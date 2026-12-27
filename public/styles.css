@@ -84,6 +84,14 @@ textarea{display:block;resize:vertical;width:100%;padding:13px 15px 5px;line-hei
 .counter{margin-left:auto;color:#6b6b7c;font-size:12px}
 .sheetBottom{border-top:1px solid var(--rule);padding:12px 30px}
 .danger{color:#b43d53}
+.publicHeading,.publicExample .row:first-child{justify-content:space-between}
+.publicExample{margin-top:13px;padding:10px 14px 15px;background:#f7f7fb;border-radius:11px;overflow-wrap:anywhere;font-size:14px}
+.publicExample strong{font-size:13px}
+.publicExample .row:first-child{min-height:32px;margin-bottom:5px}
+.publicExample .avatar{width:26px;height:26px}
+#nextPublic{gap:3px;padding:0;color:var(--purple)}
+#nextPublic svg{width:14px}
+#publicPreview{line-height:1.55}
 aside{position:sticky;top:12px;padding:4px 10px 0 0}
 .previewTop{margin-bottom:12px}
 .previewTop h2{font-size:17px}
