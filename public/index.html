@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DM Studio · Instagram 댓글 자동화</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <a class="brand" href="#editor"><img src="/mark.svg" width="35" alt="">DM Studio</a>
+  <nav aria-label="주 메뉴">
+    <a href="#editor"><i data-icon="layers"></i>자동화</a>
+    <a href="#log"><i data-icon="clock"></i>발송 기록</a>
+    <a href="#settings"><i data-icon="settings"></i>연결 설정</a>
+  </nav>
+  <div class="right"><span id="health" class="health">서버 확인 중</span>
+    <a class="btn compact" href="#settings"><i data-icon="ig"></i><span id="accountBtn">Instagram 연결</span></a>
+  </div>
+</div></header>
+<main class="wrap" id="editor" hidden>
+  <div class="heading">
+    <div class="row title"><h1>댓글 자동화</h1><button id="library" class="quiet"><span>내 자동화</span><b id="total">0</b><i data-icon="down"></i></button></div>
+    <div class="actions row"><button id="new"><i data-icon="plus"></i>새 자동화</button><button id="save" class="primary"><i data-icon="check"></i>저장하기</button></div>
+  </div>
+  <div class="workspace">
+    <section class="sheet" aria-label="자동화 편집">
+      <div class="sheetTop">
+        <span class="flag" id="draft">예시</span>
+        <input id="name" aria-label="자동화 이름" maxlength="80" placeholder="자동화 이름" autocomplete="off">
+        <label class="onoff">자동 발송<input id="enabled" type="checkbox" role="switch"><span></span></label>
+      </div>
+      <div class="steps">
+        <section class="step"><div class="stepIcon"><i data-icon="image"></i></div>
+          <h2>게시글 또는 릴스 선택</h2>
+          <button class="target" id="target">
+            <span id="cover" aria-hidden="true">
+              <svg viewBox="0 0 100 100" class="sampleArt" xmlns="http://www.w3.org/2000/svg">
+                <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#83cfe2"/><stop offset="1" stop-color="#ffdfb1"/></linearGradient></defs>
+                <path fill="url(#sky)" d="M0 0h100v100H0z"/><circle fill="#fffae2" cx="72" cy="30" r="12"/>
+                <path fill="#4cacc1" d="M0 48h100v52H0z"/><path fill="#feefcf" d="M100 57Q49 65 41 83L0 95v5h100"/>
+                <path fill="#467b69" d="M0 20q8 2 13 10l12 3 9 12 9 4 8 12H0z"/><path fill="#385d53" d="M0 41l16 1 8 9 18 1 14 12H0z"/>
+                <path fill="#fff" d="m68 52 19-1-16 2M53 56h14l-10 1M11 17l7-3 11 3"/>
+                <path fill="#1a5041" d="M0 59q11 0 22 13l20 8 16 12 20 8H0z"/>
+                <g fill="#ffa850"><circle cx="14" cy="78" r="6"/><circle cx="38" cy="91" r="5"/><circle cx="6" cy="96" r="6"/></g>
+              </svg>
+              <i data-icon="image"></i>
+            </span>
+            <span class="targetInfo"><strong id="mediaName"></strong><small id="mediaLabel"></small></span>
+            <span class="link" id="pickLabel">변경</span><i data-icon="right"></i>
+          </button>
+        </section>
+        <section class="step"><div class="stepIcon"><i data-icon="chat"></i></div>
+          <h2>댓글 조건</h2>
+          <div class="radios">
+            <label><input type="radio" name="criteria" value="all" checked>모든 댓글</label>
+            <label><input type="radio" name="criteria" value="keywords">특정 키워드 포함</label>
+          </div>
+          <div id="keywordBlock" hidden>
+            <input id="keywords" aria-label="댓글 키워드" placeholder="지도, 여행, 코스">
+            <p>쉼표로 구분하세요. 하나라도 포함되면 자동화가 시작됩니다.</p>
+          </div>
+        </section>
+        <section class="step"><div class="stepIcon"><i data-icon="person"></i></div>
+          <div class="row"><h2>팔로우 확인 메시지</h2><span class="meta">미팔로워 · 확인 불가 시</span></div>
+          <div class="box">
+            <textarea rows="2" aria-label="팔로우 확인 메시지" id="prompt" maxlength="900" placeholder="팔로우를 요청하는 안내를 작성하세요."></textarea>
+            <div class="boxfoot"><label for="word">답장 문구</label><input aria-label="답장 문구" id="word" maxlength="20" placeholder="확인"><span class="counter" id="promptCount"></span></div>
+          </div>
+          <p>안내 끝에 답장 요청이 붙습니다. 답장이 오면 팔로우 여부를 다시 확인합니다.</p>
+        </section>
+        <section class="step"><div class="stepIcon"><i data-icon="send"></i></div>
+          <div class="row"><h2>최종 DM</h2><span class="meta">팔로워에게만 발송</span></div>
+          <div class="box">
+            <textarea rows="3" aria-label="최종 DM" id="final" maxlength="1000" placeholder="팔로워에게 전달할 메시지나 링크를 입력하세요."></textarea>
+            <div class="boxfoot"><span class="counter" id="finalCount"></span></div>
+          </div>
+        </section>
+      </div>
+      <div class="sheetBottom" hidden><button id="remove" class="danger quiet"><i data-icon="trash"></i>자동화 삭제</button><span class="meta">이 게시물의 대기 중인 발송도 취소됩니다.</span></div>
+    </section>
+    <aside>
+      <div class="previewTop"><h2><i data-icon="eye"></i>DM 미리보기</h2><button class="quiet" id="reset"><i data-icon="reset"></i>초기화</button></div>
+      <div class="segments" role="group" aria-label="미리보기 유형">
+        <button data-mode="new" aria-pressed="true">처음 대화</button><button data-mode="yes" aria-pressed="false">팔로워</button><button data-mode="no" aria-pressed="false">미팔로워</button>
+      </div>
+      <div class="phone">
+        <div class="chatHead"><i data-icon="left"></i><span class="avatar"></span><strong id="chatName">my_instagram</strong><i data-icon="phone"></i><i data-icon="video"></i></div>
+        <div class="conversation" id="conversation" aria-live="polite"></div>
+        <div class="composer" aria-hidden="true"><span><i data-icon="camera"></i></span>메시지 보내기...<i data-icon="mic"></i><i data-icon="image"></i><i data-icon="plusCircle"></i></div>
+      </div>
+      <p class="previewHint"><i data-icon="info"></i><span id="hint"></span></p>
+    </aside>
+  </div>
+</main>
+<main class="wrap narrow" id="log" hidden>
+  <div class="heading"><h1>발송 기록</h1><button id="refresh"><i data-icon="reset"></i>새로고침</button></div>
+  <section class="sheet padded"><div class="row"><h2>최근 처리 내역</h2><span class="meta" id="pending"></span></div>
+  <p>최근 30일 동안의 처리 결과를 최대 150건까지 보여 드립니다. 미리보기는 기록되지 않습니다.</p><div id="records"></div></section>
+</main>
+<main class="wrap narrow" id="settings" hidden>
+  <div class="heading"><h1>연결 설정</h1><a class="btn" target="_blank" rel="noreferrer" href="https://developers.facebook.com/apps/">Meta 앱 열기<i data-icon="external"></i></a></div>
+  <section class="sheet padded">
+    <h2>1. 공개 주소 연결</h2>
+    <p>Meta가 로그인 결과와 댓글·DM 알림을 보낼 고정 HTTPS 주소가 필요합니다. 관리 화면은 이 컴퓨터에서만 열립니다.</p>
+    <div id="ngrokControls">
+      <label>ngrok 고정 주소<input id="publicUrl" type="url" placeholder="https://….ngrok-free.dev" autocomplete="off"></label>
+      <div class="row configRow"><button id="toggleTunnel">ngrok 시작</button><span id="tunnelStatus"></span></div>
+      <details><summary>ngrok 설치와 인증</summary>
+        <p>ngrok CLI를 설치하고 인증한 뒤 <a target="_blank" rel="noreferrer" class="link" href="https://dashboard.ngrok.com/domains">내 도메인</a>의 주소를 붙여넣으세요. 외부에서 터널을 직접 운영할 경우 .env에 PUBLIC_URL을 지정하세요.</p>
+        <div class="copy"><code id="tunnel"></code><button class="quiet" id="copyCmd">복사</button></div>
+      </details>
+    </div>
+    <p id="customInfo" hidden>서버의 PUBLIC_URL을 사용합니다. 공개 주소에서 웹훅 포트로 연결되는지 확인하세요.</p>
+    <p>아래 두 URL을 Meta 앱의 Instagram API 설정에 각각 등록하세요. 웹훅에서 <code>comments</code>와 <code>messages</code>를 구독하세요.</p>
+    <div class="copy" id="redirectRow" hidden><span>로그인 리디렉션 URL<code id="redirect"></code></span><button class="quiet" id="copyRedirect">복사</button></div>
+    <div class="copy" id="callbackRow" hidden><span>웹훅 콜백 URL<code id="callback"></code></span><button class="quiet" id="copyUrl">복사</button></div>
+    <div class="copy"><span>웹훅 인증 토큰</span><button id="copyToken" class="quiet">토큰 복사</button></div>
+    <p id="verifyStatus"></p>
+    <p id="noticeLinks" hidden><a class="link" id="privacyLink" target="_blank" rel="noreferrer">개인정보처리방침</a> · <a class="link" id="deletionLink" target="_blank" rel="noreferrer">데이터 삭제 안내</a></p>
+  </section>
+  <section class="sheet padded">
+    <h2>2. Instagram 계정 연결</h2>
+    <div class="fields">
+      <label>로그인 방식<select id="login"><option value="unified">Meta 통합 로그인</option><option value="instagram">Instagram 로그인 (직접 입력)</option></select></label>
+      <label>Instagram 사용자 이름<input id="username" placeholder="@username" autocomplete="off"></label>
+    </div>
+    <div id="unifiedHelp">
+      <p>내 계정의 게시물을 불러오고 댓글과 DM에 응답하기 위해 기본 정보·댓글·메시지 권한을 사용합니다. 광고 계정은 선택하지 않아도 됩니다. <a class="link" target="_blank" rel="noreferrer" href="https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started">Meta 설정 안내</a></p>
+      <div class="fields">
+        <label>Meta 앱 ID<input id="appId" inputmode="numeric" autocomplete="off" placeholder="앱 설정 → 기본 설정"></label>
+        <label>구성 ID<input id="configId" inputmode="numeric" autocomplete="off" placeholder="API setup with Unified login"></label>
+      </div>
+    </div>
+    <p id="instagramHelp" hidden>Instagram 단독 로그인 앱의 토큰을 준비하세요. <a class="link" href="https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/get-started" target="_blank" rel="noreferrer">발급 방법</a></p>
+    <label>앱 시크릿<input id="secret" type="password" placeholder="기본 설정의 App Secret" autocomplete="new-password"></label>
+    <div id="oauthControls">
+      <p>로그인을 완료하면 선택한 계정의 댓글과 메시지 알림을 구독합니다. 자동 DM은 게시물별로 직접 켜야 합니다.</p>
+      <div class="row configRow"><button class="primary" id="metaLogin">Meta로 로그인<i data-icon="external"></i></button></div>
+      <p id="oauthStatus" role="status"></p>
+    </div>
+    <details id="manualToken"><summary>액세스 토큰 직접 입력</summary>
+      <label>액세스 토큰<input id="token" type="password" placeholder="발급한 토큰" autocomplete="new-password"></label>
+      <div class="row configRow"><button id="connect">계정 확인 후 저장</button></div>
+    </details>
+    <p id="identity"></p>
+  </section>
+  <section class="sheet padded">
+    <h2>3. 수신 상태 확인</h2><p>통합 로그인은 계정 구독까지 처리합니다. 토큰을 직접 입력했을 때는 아래 버튼을 누르세요.</p>
+    <div class="row configRow"><button id="subscribe">계정 웹훅 구독</button><span id="subStatus"></span></div>
+    <p>이제 자동화에서 게시글이나 릴스를 선택한 뒤 자동 발송을 켜고 저장하세요. 첫 댓글만으로는 팔로우를 확인하지 못할 수 있어 안내 DM으로 답장을 요청합니다.</p>
+    <p id="webhookStatus"></p>
+    <h2>내 계정 수신 확인</h2>
+    <p id="inboundStatus"></p>
+    <p>자동 발송을 꺼도 수신을 확인할 수 있습니다. 서버 시작 이후 연결된 계정에 들어온 다른 사용자의 새 댓글과 짧은 텍스트 DM만 표시합니다. 15초마다 갱신됩니다.</p>
+  </section>
+</main>
+<dialog id="dialog" aria-labelledby="dialogTitle"><div class="row"><h2 id="dialogTitle"></h2><button class="quiet" id="close" aria-label="닫기"><i data-icon="x"></i></button></div><div id="dialogBody"></div></dialog>
+<div role="status" id="toast" hidden></div>
+</body></html>

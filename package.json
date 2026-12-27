@@ -1,0 +1,24 @@
+{
+  "name": "dm-studio",
+  "private": true,
+  "description": "Self-hosted Instagram comment and DM automation for one professional account",
+  "license": "MIT",
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "node --test",
+    "service:start": "node scripts/startup.js login start",
+    "service:stop": "node scripts/startup.js login stop",
+    "service:install": "node scripts/startup.js login install",
+    "service:remove": "node scripts/startup.js login remove",
+    "service:status": "node scripts/startup.js login status",
+    "boot:install": "node scripts/startup.js boot install",
+    "boot:remove": "node scripts/startup.js boot remove",
+    "boot:status": "node scripts/startup.js boot status",
+    "boot:check": "node scripts/startup.js boot check"
+  }
+}
